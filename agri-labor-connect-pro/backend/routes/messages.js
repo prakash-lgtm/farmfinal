@@ -6,19 +6,22 @@ const router = express.Router();
 // Send a message
 router.post('/', auth, async (req, res) => {
     try {
-        const { receiverId, message } = req.body;
+        const { receiverId, message } = req.body || {};
+        const trimmedMessage = typeof message === 'string' ? message.trim() : '';
+        if (!receiverId || !trimmedMessage) {
+            return res.status(400).json({ message: 'receiverId and non-empty message are required' });
+        }
+
         const newMessage = new Message({
             sender: req.user.id,
             receiver: receiverId,
-            message
+            message: trimmedMessage
         });
         await newMessage.save();
 
-        // Emit via socket from controller if needed, but handled in server.js usually
-        // For simplicity, we just save here.
         res.status(201).json(newMessage);
     } catch (err) {
-        res.status(500).json({ message: err.message });
+        res.status(500).json({ message: 'Failed to send message' });
     }
 });
 
@@ -33,7 +36,7 @@ router.get('/:otherUserId', auth, async (req, res) => {
         }).sort({ createdAt: 1 });
         res.json(messages);
     } catch (err) {
-        res.status(500).json({ message: err.message });
+        res.status(500).json({ message: 'Failed to load messages' });
     }
 });
 

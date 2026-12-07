@@ -20,8 +20,10 @@ const Chat = () => {
         if (!user) { navigate('/login'); return; }
 
         const socketUrl = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-        socketRef.current = io(socketUrl);
-        socketRef.current.emit('join', user.id);
+        const token = localStorage.getItem('token');
+        socketRef.current = io(socketUrl, {
+            auth: { token }
+        });
 
         socketRef.current.on('receiveMessage', (data) => {
             if (data.senderId === userId || data.receiverId === userId) {

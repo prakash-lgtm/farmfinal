@@ -1,33 +1,57 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { MapPin, Navigation } from 'lucide-react';
 
+let mapsScriptPromise = null;
+
+function loadGoogleMapsPlaces(apiKey) {
+    if (!apiKey) return Promise.resolve(false);
+    if (window.google?.maps?.places) return Promise.resolve(true);
+    if (mapsScriptPromise) return mapsScriptPromise;
+
+    mapsScriptPromise = new Promise((resolve) => {
+        const script = document.createElement('script');
+        script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&libraries=places`;
+        script.async = true;
+        script.onload = () => resolve(Boolean(window.google?.maps?.places));
+        script.onerror = () => resolve(false);
+        document.head.appendChild(script);
+    });
+    return mapsScriptPromise;
+}
+
 const LocationInput = ({ value, onChange, placeholder, required = false, className = "form-input", iconSize = 16, style = {} }) => {
     const inputRef = useRef(null);
     const autocompleteRef = useRef(null);
     const [loadingLocation, setLoadingLocation] = useState(false);
 
     useEffect(() => {
-        if (!window.google || !window.google.maps || !window.google.maps.places) return;
+        let active = true;
+        const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY;
 
-        try {
-            autocompleteRef.current = new window.google.maps.places.Autocomplete(inputRef.current, {
-                types: ['(regions)'],
-                componentRestrictions: { country: "in" }
-            });
+        loadGoogleMapsPlaces(apiKey).then((loaded) => {
+            if (!active || !loaded || !window.google?.maps?.places || !inputRef.current) return;
 
-            autocompleteRef.current.addListener('place_changed', () => {
-                const place = autocompleteRef.current.getPlace();
-                if (place && place.formatted_address) {
-                    onChange(place.formatted_address);
-                } else if (place && place.name) {
-                    onChange(place.name);
-                }
-            });
-        } catch (err) {
-            console.warn("Google Maps Places API not activated or invalid:", err);
-        }
+            try {
+                autocompleteRef.current = new window.google.maps.places.Autocomplete(inputRef.current, {
+                    types: ['(regions)'],
+                    componentRestrictions: { country: "in" }
+                });
+
+                autocompleteRef.current.addListener('place_changed', () => {
+                    const place = autocompleteRef.current.getPlace();
+                    if (place && place.formatted_address) {
+                        onChange(place.formatted_address);
+                    } else if (place && place.name) {
+                        onChange(place.name);
+                    }
+                });
+            } catch (err) {
+                console.warn("Google Maps Places autocomplete unavailable:", err);
+            }
+        });
 
         return () => {
+            active = false;
             if (window.google?.maps?.event && autocompleteRef.current) {
                 window.google.maps.event.clearInstanceListeners(autocompleteRef.current);
             }
@@ -48,31 +72,24 @@ const LocationInput = ({ value, onChange, placeholder, required = false, classNa
 
                 if (!window.google?.maps?.Geocoder) {
                     setLoadingLocation(false);
-                    alert('Google Maps Service is currently unavailable.');
+                    onChange(`${latitude.toFixed(4)}, ${longitude.toFixed(4)}`);
                     return;
                 }
 
                 const geocoder = new window.google.maps.Geocoder();
-                const latlng = { lat: latitude, lng: longitude };
-
-                geocoder.geocode({ location: latlng }, (results, status) => {
+                geocoder.geocode({ location: { lat: latitude, lng: longitude } }, (results, status) => {
                     setLoadingLocation(false);
-                    if (status === 'OK') {
-                        if (results[0]) {
-                            // Try to extract city/locality name for cleaner UI
-                            let cityName = results[0].formatted_address;
-                            for (let i = 0; i < results.length; i++) {
-                                if (results[i].types.includes('locality') || results[i].types.includes('sublocality')) {
-                                    cityName = results[i].formatted_address;
-                                    break;
-                                }
+                    if (status === 'OK' && results[0]) {
+                        let cityName = results[0].formatted_address;
+                        for (let i = 0; i < results.length; i++) {
+                            if (results[i].types.includes('locality') || results[i].types.includes('sublocality')) {
+                                cityName = results[i].formatted_address;
+                                break;
                             }
-                            onChange(cityName);
-                        } else {
-                            alert('No results found for your location');
                         }
+                        onChange(cityName);
                     } else {
-                        alert('Geocoder failed due to: ' + status);
+                        onChange(`${latitude.toFixed(4)}, ${longitude.toFixed(4)}`);
                     }
                 });
             },

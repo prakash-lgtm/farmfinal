@@ -11,13 +11,27 @@ router.get('/', auth, async (req, res) => {
             const completedJobs = await Job.countDocuments({ farmer: req.user.id, status: 'completed' });
             res.json({ totalJobs, completedJobs });
         } else {
-            const jobsCompleted = await Application.countDocuments({ worker: req.user.id, status: 'accepted' }); // Simplified complete logic
-            // In a real app, you'd check job status too
-            const totalEarnings = jobsCompleted * 500; // Mock calculation
-            res.json({ jobsCompleted, totalEarnings });
+            const acceptedApps = await Application.find({
+                worker: req.user.id,
+                status: 'accepted',
+            }).populate('job', 'wage status');
+
+            const completedApps = acceptedApps.filter(
+                (app) => app.job && app.job.status === 'completed'
+            );
+            const totalEarnings = completedApps.reduce(
+                (sum, app) => sum + (Number(app.job?.wage) || 0),
+                0
+            );
+
+            res.json({
+                jobsCompleted: completedApps.length,
+                acceptedAssignments: acceptedApps.length,
+                totalEarnings,
+            });
         }
     } catch (err) {
-        res.status(500).json({ message: err.message });
+        res.status(500).json({ message: 'Failed to compute analytics' });
     }
 });
 
